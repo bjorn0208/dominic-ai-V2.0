@@ -1,0 +1,119 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: projects
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required) - The UID of the user who owns the project
+    //   - name: string (required, max 100 chars) - The name of the project
+    //   - prompt: string (required, max 10000 chars) - The initial prompt
+    //   - code: string (required, max 1000000 chars) - The generated React code
+    //   - createdAt: timestamp (required, immutable) - Creation time
+    //   - updatedAt: timestamp (required) - Last update time
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+    
+    function uidUnchanged() {
+      return !('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid;
+    }
+    
+    function uidNotModified() {
+      return !('userId' in request.resource.data) || request.resource.data.userId == resource.data.userId;
+    }
+    
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+    
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+    
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+    
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isProjectOwner(projectId) {
+      return isAuthenticated() && get(/databases/$(database)/documents/projects/$(projectId)).data.userId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidProjectCreate() {
+      return hasOnlyAllowedFields(['userId', 'name', 'prompt', 'code', 'createdAt', 'updatedAt']) &&
+             hasRequiredFields(['userId', 'name', 'prompt', 'code', 'createdAt', 'updatedAt']) &&
+             validStringLength('userId', 1, 128) &&
+             validStringLength('name', 1, 100) &&
+             validStringLength('prompt', 1, 10000) &&
+             validStringLength('code', 1, 1000000) &&
+             request.resource.data.createdAt is timestamp &&
+             request.resource.data.updatedAt is timestamp &&
+             uidUnchanged();
+    }
+
+    function isValidProjectUpdate() {
+      return hasOnlyAllowedFields(['userId', 'name', 'prompt', 'code', 'createdAt', 'updatedAt']) &&
+             hasRequiredFields(['userId', 'name', 'prompt', 'code', 'createdAt', 'updatedAt']) &&
+             validStringLength('userId', 1, 128) &&
+             validStringLength('name', 1, 100) &&
+             validStringLength('prompt', 1, 10000) &&
+             validStringLength('code', 1, 1000000) &&
+             request.resource.data.createdAt is timestamp &&
+             request.resource.data.updatedAt is timestamp &&
+             uidNotModified() &&
+             areImmutableFieldsUnchanged(['createdAt']);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /projects/{projectId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId) && isValidProjectCreate();
+      allow update: if isDocOwner() && isValidProjectUpdate();
+      allow delete: if isDocOwner();
+
+      match /versions/{versionId} {
+        allow read: if isProjectOwner(projectId);
+        allow create: if isProjectOwner(projectId) &&
+                      request.resource.data.keys().hasOnly(['code', 'message', 'createdAt']) &&
+                      request.resource.data.keys().hasAll(['code', 'message', 'createdAt']) &&
+                      request.resource.data.code is string && request.resource.data.code.size() <= 1000000 &&
+                      request.resource.data.message is string && request.resource.data.message.size() <= 10000 &&
+                      request.resource.data.createdAt is timestamp;
+        allow update: if false; // Versions are immutable
+        allow delete: if isProjectOwner(projectId);
+      }
+    }
+  }
+}

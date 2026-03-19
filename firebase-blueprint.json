@@ -1,0 +1,44 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A generated application project",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The UID of the user who owns the project"
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the project"
+        },
+        "prompt": {
+          "type": "string",
+          "description": "The initial prompt used to generate the project"
+        },
+        "code": {
+          "type": "string",
+          "description": "The generated React code"
+        },
+        "createdAt": {
+          "type": "timestamp",
+          "description": "When the project was created"
+        },
+        "updatedAt": {
+          "type": "timestamp",
+          "description": "When the project was last updated"
+        }
+      },
+      "required": ["userId", "name", "prompt", "code", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/Project"
+      },
+      "description": "Stores user generated projects"
+    }
+  }
+}
